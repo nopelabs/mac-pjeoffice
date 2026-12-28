@@ -14,9 +14,9 @@ set -u
 # O PJeOffice Pro para Mac não tem assinatura digital. O que garante que o arquivo é o
 # publicado pelo CNJ é o SHA-256, anotado aqui a partir do download oficial. Por isso o
 # script só instala esta versão; depois, o próprio PJeOffice Pro se atualiza.
-VERSAO="2.5.16u"
+VERSAO="2.5.15u"
 ORIGEM="https://pje-office.pje.jus.br/pro/pjeoffice-pro-v$VERSAO-mac"
-SHA_a64="084214479d4ae9490a0838678f883b0ef25dd15004984d567704887cd3563500"
+SHA_a64="0"
 SHA_x64="d28bbbb91aa140f9b16f6665ab5fa03873242cd82882b93873332d0e99ed2cb5"
 
 EQUIPE_AZUL="TDTHCUPYFR"         # Azul Systems, que fornece e assina o Java embutido
