@@ -11,12 +11,11 @@
 # Sem pipefail: "grep -q" fecha o pipe cedo e faria uma busca bem-sucedida parecer falha.
 set -u
 
-GUIA="${PJEOFFICE_GUIA:-https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html}"
-ORIGEM="https://pje-office.pje.jus.br/pro"
-
 # O PJeOffice Pro para Mac não tem assinatura digital. O que garante que o arquivo é o
-# publicado pelo CNJ é o SHA-256, anotado aqui a partir do download oficial.
-VERSAO_CONHECIDA="2.5.16u"
+# publicado pelo CNJ é o SHA-256, anotado aqui a partir do download oficial. Por isso o
+# script só instala esta versão; depois, o próprio PJeOffice Pro se atualiza.
+VERSAO="2.5.16u"
+ORIGEM="https://pje-office.pje.jus.br/pro/pjeoffice-pro-v$VERSAO-mac"
 SHA_a64="084214479d4ae9490a0838678f883b0ef25dd15004984d567704887cd3563500"
 SHA_x64="d28bbbb91aa140f9b16f6665ab5fa03873242cd82882b93873332d0e99ed2cb5"
 
@@ -30,7 +29,6 @@ AJUSTES="$HOME/.pjeoffice-pro"
 
 ACAO="instalar"
 ARQUIVO=""
-VERSAO_NOVA=0
 REINSTALAR=0
 
 TMP=""
@@ -64,18 +62,16 @@ Ações
 
 Opções de instalar
   --arquivo X.dmg     usa um arquivo já baixado do site oficial
-  --versao-nova       aceita uma versão mais nova que a conferida por este script
   --reinstalar        instala de novo por cima; mantém as configurações
 FIM
 }
 
-# Pelo /dev/tty, para funcionar também com "curl ... | bash".
 tem_terminal() { ( : < /dev/tty ) 2>/dev/null; }
 
 perguntar() {
     local resposta=""
     printf '  %s ' "$1" > /dev/tty
-    IFS= read -r resposta < /dev/tty || true
+    IFS= read -r resposta < /dev/tty || return 1
     printf '%s' "$resposta" | tr '[:upper:]' '[:lower:]'
 }
 
@@ -83,18 +79,30 @@ perguntar() {
 # --- Limpeza -----------------------------------------------------------------
 
 limpar() {
+    [ -n "$MONTADO" ] && hdiutil detach "$MONTADO" -quiet -force 2>/dev/null
     # Instalação interrompida no meio da troca: volta a versão que estava lá.
     if [ -n "$ANTERIOR" ] && [ -d "$ANTERIOR" ] && [ ! -d "$APP" ]; then
-        como_admin mv "$ANTERIOR" "$APP"
+        if ! como_admin mv "$ANTERIOR" "$APP"; then
+            aviso "A versão anterior ficou guardada em $ANTERIOR"
+            return
+        fi
     fi
-    [ -n "$MONTADO" ] && hdiutil detach "$MONTADO" -quiet -force 2>/dev/null
-    [ -n "$TMP" ] && como_admin rm -rf "$TMP"
+    [ -n "$TMP" ] && rm -rf "$TMP"
 }
 trap limpar EXIT
 trap 'exit 130' INT TERM
 
+# Um administrador grava em /Applications sem senha. O sudo é a segunda tentativa, para
+# quando a cópia que está lá pertence a outro usuário.
 como_admin() {
-    if [ -w "$DESTINO" ]; then "$@"; else sudo "$@"; fi
+    "$@" 2>/dev/null && return
+    echo "  O macOS precisa da sua senha para alterar $APP."
+    sudo "$@"
+}
+
+exigir_administrador() {
+    [ -w "$DESTINO" ] || erro "é preciso rodar numa conta de administrador do Mac.
+O programa instalado serve para todas as contas do Mac."
 }
 
 
@@ -116,26 +124,21 @@ arquitetura() {
     if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then echo a64; else echo x64; fi
 }
 
-serve_neste_mac() {
-    local esperada="x86_64"
-    [ "$2" = "a64" ] && esperada="arm64"
-    file -b "$1/Contents/MacOS/jre/bin/java" | grep -qw "$esperada"
+processos() {
+    pgrep -u "$UID" -f "^(/bin/bash )?$APP/Contents/MacOS/|^[^ ]*jre/bin/java .*pjeoffice_home=$APP/"
 }
-
-processos() { pgrep -f "^(/bin/bash )?$APP/Contents/MacOS/|pjeoffice_home=$APP/"; }
 
 respondendo() {
     curl -fs --noproxy '*' --max-time 3 -o /dev/null "http://127.0.0.1:$PORTA/pjeOffice/"
 }
 
-dono_da_porta() {
-    lsof -nP -iTCP:"$PORTA" -sTCP:LISTEN -Fp 2>/dev/null | sed -n 's/^p//p' | head -1
-}
-
+# O lsof só mostra os processos do próprio usuário. Porta aberta sem dono visível é de
+# outro usuário do Mac.
 porta_de_outro() {
     local dono
-    dono=$(dono_da_porta)
-    [ -n "$dono" ] && ! processos | grep -qx "$dono"
+    nc -z 127.0.0.1 "$PORTA" 2>/dev/null || return 1
+    dono=$(lsof -nP -iTCP:"$PORTA" -sTCP:LISTEN -Fp 2>/dev/null | sed -n 's/^p//p' | head -1)
+    [ -z "$dono" ] || ! processos | grep -qx "$dono"
 }
 
 bibliotecas_do_token() {
@@ -159,39 +162,21 @@ abrir() {
     return 1
 }
 
-endereco_do_pacote() {
-    local url
-    url=$(curl -fsSL --retry 3 --connect-timeout 10 --max-time 40 "$GUIA" 2>/dev/null |
-        grep -oE "$ORIGEM/pjeoffice-pro-v[0-9][0-9.]*u-mac_$1\.dmg" | head -1)
-    printf '%s' "${url:-$ORIGEM/pjeoffice-pro-v$VERSAO_CONHECIDA-mac_$1.dmg}"
-}
-
-conferir_arquivo() {
-    local arquivo=$1 arq=$2 nome=$3 esperado soma
-    esperado=$SHA_x64
-    [ "$arq" = "a64" ] && esperado=$SHA_a64
-    soma=$(shasum -a 256 "$arquivo" | cut -d' ' -f1)
-
-    if [ "$soma" = "$esperado" ]; then
-        ok "Idêntico ao publicado pelo CNJ (SHA-256)"
-        return
+# Recebe um app já conferido, dentro da pasta temporária.
+trocar_app() {
+    if [ -d "$APP" ]; then
+        ANTERIOR="$TMP/anterior.app"
+        como_admin mv "$APP" "$ANTERIOR" || erro "não consegui substituir a versão anterior."
     fi
-    case "$nome" in
-        *"$VERSAO_CONHECIDA"*) erro "o arquivo é diferente do publicado pelo CNJ. Baixe de novo." ;;
-    esac
-
-    aviso "Esta versão é mais nova que a conferida por este script ($VERSAO_CONHECIDA)."
-    aviso "Como o CNJ não assina o programa para Mac, a única garantia é a origem do download."
-    [ "$VERSAO_NOVA" -eq 1 ] && return
-    tem_terminal || erro "use --versao-nova para aceitar."
-    case "$(perguntar "Instalar mesmo assim? [s/n]")" in
-        s|sim) ;;
-        *) echo "  Nada foi instalado."; exit 0 ;;
-    esac
+    mv "$1" "$APP" || erro "não consegui gravar em $DESTINO."
+    if [ -n "$ANTERIOR" ]; then
+        como_admin rm -rf "$ANTERIOR" || aviso "Não consegui apagar a versão anterior, em $ANTERIOR"
+        ANTERIOR=""
+    fi
 }
 
 instalar() {
-    local arq url pacote nome novo
+    local arq esperado pacote novo
 
     etapa "Sistema"
     arq=$(arquitetura)
@@ -199,60 +184,57 @@ instalar() {
 
     if [ -d "$APP" ]; then
         [ "$(id_do_app "$APP")" = "$ID_APP" ] || erro "$APP existe, mas não é o PJeOffice Pro."
-        if [ "$REINSTALAR" -eq 0 ]; then
+        if [ "$REINSTALAR" -eq 0 ] && [ -z "$ARQUIVO" ]; then
             ok "PJeOffice Pro já instalado; ele se atualiza sozinho"
-            ativar
+            abrir_e_conferir
             return
         fi
     fi
-    porta_de_outro && erro "outro programa já usa a porta $PORTA, provavelmente o PJeOffice antigo.
-Feche ou desinstale esse programa e rode de novo."
+    exigir_administrador
+    porta_de_outro && erro "outro programa já usa a porta $PORTA. Pode ser o PJeOffice antigo ou o de outro
+usuário deste Mac. Feche-o e rode de novo."
 
-    TMP=$(mktemp -d "${TMPDIR:-/tmp}/pjeoffice.XXXXXX") || erro "não consegui criar a pasta temporária."
+    # No mesmo volume de /Applications, para a troca do app ser instantânea.
+    TMP=$(mktemp -d /private/tmp/pjeoffice.XXXXXX) || erro "não consegui criar a pasta temporária."
+    pacote="$TMP/pjeoffice.dmg"
 
     etapa "Arquivo"
     if [ -n "$ARQUIVO" ]; then
-        [ -f "$ARQUIVO" ] || erro "arquivo não encontrado: $ARQUIVO"
-        pacote=$ARQUIVO
-        nome=$(basename "$ARQUIVO")
+        # Confere e instala a mesma cópia, para o original não mudar no meio do caminho.
+        cp "$ARQUIVO" "$pacote" || erro "não consegui ler $ARQUIVO"
     else
-        url=$(endereco_do_pacote "$arq")
-        nome=$(basename "$url")
-        pacote="$TMP/$nome"
-        echo "  Baixando $nome do CNJ (cerca de 150 MB)"
-        curl -fL -# --retry 5 --retry-delay 2 --connect-timeout 15 -o "$pacote" "$url" ||
-            erro "o download falhou. Tente de novo daqui a pouco."
+        echo "  Baixando o PJeOffice Pro $VERSAO do CNJ (cerca de 150 MB)"
+        curl -fL -# --proto "=https" --retry 5 --retry-delay 2 --connect-timeout 15 \
+            --speed-limit 1000 --speed-time 30 -o "$pacote" "${ORIGEM}_$arq.dmg" ||
+            erro "o download falhou. Veja a internet e o espaço no disco e tente de novo.
+Se continuar, procure uma versão mais nova deste instalador."
     fi
-    conferir_arquivo "$pacote" "$arq" "$nome"
+    esperado=$SHA_x64
+    [ "$arq" = "a64" ] && esperado=$SHA_a64
+    [ "$(shasum -a 256 < "$pacote")" = "$esperado  -" ] ||
+        erro "este não é o PJeOffice Pro $VERSAO para o seu Mac, ou foi alterado. Nada foi instalado."
+    ok "Idêntico ao publicado pelo CNJ (SHA-256)"
 
-    mkdir "$TMP/imagem"
-    hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$TMP/imagem" "$pacote" ||
-        erro "não consegui abrir a imagem de disco."
     MONTADO="$TMP/imagem"
-    novo="$MONTADO/pjeoffice-pro.app"
-    [ "$(id_do_app "$novo")" = "$ID_APP" ] || erro "o arquivo não contém o PJeOffice Pro."
-    java_valido "$novo" || erro "o Java que vem no pacote foi alterado. Nada foi instalado."
-    serve_neste_mac "$novo" "$arq" || erro "este arquivo é para outro processador. Baixe o que termina em mac_$arq.dmg."
-    ok "Java embutido assinado pela Azul"
+    mkdir "$MONTADO"
+    hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$MONTADO" "$pacote" ||
+        erro "não consegui abrir a imagem de disco."
 
     etapa "Instalação"
     fechar
-    [ -w "$DESTINO" ] || echo "  O macOS vai pedir a sua senha para gravar em $DESTINO."
+    novo="$TMP/pjeoffice-pro.app"
     # Sem assinatura, o macOS bloquearia o app baixado pelo navegador. O arquivo já foi
     # conferido, então a cópia vai sem a marca de quarentena.
-    ditto --noqtn "$novo" "$TMP/pjeoffice-pro.app" || erro "não consegui copiar o PJeOffice Pro."
-    if [ -d "$APP" ]; then
-        ANTERIOR="$TMP/anterior.app"
-        como_admin mv "$APP" "$ANTERIOR" || erro "não consegui substituir a instalação anterior."
-    fi
-    como_admin mv "$TMP/pjeoffice-pro.app" "$APP" || erro "não consegui gravar em $DESTINO."
+    ditto --noqtn "$MONTADO/pjeoffice-pro.app" "$novo" ||
+        erro "não consegui copiar o PJeOffice Pro. Veja se há espaço no disco."
+    trocar_app "$novo"
     ok "PJeOffice Pro em $APP"
     hdiutil detach "$MONTADO" -quiet 2>/dev/null && MONTADO=""
 
-    ativar
+    abrir_e_conferir
 }
 
-ativar() {
+abrir_e_conferir() {
     etapa "Abertura"
     if respondendo && [ -n "$(processos)" ]; then
         ok "PJeOffice Pro já estava aberto"
@@ -260,7 +242,7 @@ ativar() {
         echo "  Abrindo o PJeOffice Pro..."
         abrir || aviso "Ele ainda não respondeu. Veja se há alguma janela dele esperando resposta."
     fi
-    diagnosticar || true
+    diagnosticar || return
 
     cat <<'FIM'
 
@@ -290,7 +272,7 @@ diagnosticar() {
     fi
 
     if porta_de_outro; then
-        falta "Outro programa usa a porta $PORTA, provavelmente o PJeOffice antigo. Feche-o e abra o Pro"
+        falta "Outro programa usa a porta $PORTA, talvez o PJeOffice antigo ou o de outro usuário. Feche-o e abra o Pro"
         return 1
     fi
     if respondendo; then
@@ -323,6 +305,7 @@ desinstalar() {
     etapa "Desinstalação"
     [ -d "$APP" ] || { ok "O PJeOffice Pro não está instalado"; return; }
     [ "$(id_do_app "$APP")" = "$ID_APP" ] || erro "$APP não é o PJeOffice Pro. Nada foi removido."
+    exigir_administrador
     tem_terminal || erro "a desinstalação precisa de um terminal para confirmar."
     case "$(perguntar "Remover o PJeOffice Pro e as configurações dele? [s/n]")" in
         s|sim) ;;
@@ -330,7 +313,7 @@ desinstalar() {
     esac
     fechar
     como_admin rm -rf "$APP" || erro "não consegui remover $APP."
-    rm -rf "$AJUSTES"
+    rm -rf "$AJUSTES" || aviso "Não consegui apagar $AJUSTES"
     ok "PJeOffice Pro removido"
 }
 
@@ -344,7 +327,6 @@ principal() {
             diagnostico|diagnóstico) ACAO="diagnosticar" ;;
             ajuda|-h|--help) ajuda; exit 0 ;;
             --arquivo) [ $# -ge 2 ] || erro "faltou o caminho depois de --arquivo."; ARQUIVO=$2; shift ;;
-            --versao-nova) VERSAO_NOVA=1 ;;
             --reinstalar) REINSTALAR=1 ;;
             *) erro "opção desconhecida: $1. Veja ./instalar-pjeoffice.sh ajuda" ;;
         esac

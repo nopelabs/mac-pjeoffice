@@ -15,17 +15,17 @@ Não precisa instalar Java: o PJeOffice Pro traz o dele.
 No Terminal:
 
 ```sh
-cd ~/Downloads
-curl -fsSLO https://raw.githubusercontent.com/nopelabs/mac-pjeoffice/main/instalar-pjeoffice.sh
-chmod +x instalar-pjeoffice.sh
+cd ~ &&
+curl -fsSLO https://raw.githubusercontent.com/nopelabs/mac-pjeoffice/main/instalar-pjeoffice.sh &&
+chmod +x instalar-pjeoffice.sh &&
 ./instalar-pjeoffice.sh
 ```
 
-Funciona em Macs com chip Apple e Intel. São cerca de 150 MB.
+Requer uma conta de administrador. São cerca de 150 MB. Há versão para chip Apple e para Intel.
 
 ## Entrar no PJe
 
-1. Deixe o PJeOffice Pro aberto. Ele fica na barra de menus, com o ícone de uma pena.
+1. Deixe o PJeOffice Pro aberto. Ele fica na barra de menus, com o ícone do PJe.
 2. Abra o PJe no navegador e escolha entrar com certificado digital.
 3. **Edge e Chrome** pedem acesso a aplicativos ou à rede local. Clique em **Permitir**.
 4. O PJeOffice pergunta se autoriza o site. Confira se é o endereço do tribunal e aceite.
@@ -45,9 +45,7 @@ Funciona em Macs com chip Apple e Intel. São cerca de 150 MB.
 
 ## Segurança
 
-O PJeOffice Pro para Mac não tem assinatura digital, e por isso o macOS costuma bloqueá-lo. O instalador evita o bloqueio, mas antes confere se o arquivo é idêntico, pelo SHA-256, ao que estava no site do CNJ em 28/12/2026 (versão 2.5.16u).
-
-Se o CNJ publicar uma versão mais nova, o script avisa que não tem como conferi-la e pergunta se deve continuar.
+O PJeOffice Pro para Mac não tem assinatura digital, e por isso o macOS costuma bloqueá-lo. O instalador evita o bloqueio, mas antes confere, pelo SHA-256, se o arquivo é idêntico ao que estava no site do CNJ em 28/12/2026 (versão 2.5.16u). Se for diferente, não instala.
 
 Depois de instalado, o PJeOffice Pro se atualiza sozinho, sem passar por este script.
 
@@ -62,8 +60,10 @@ Depois de instalado, o PJeOffice Pro se atualiza sozinho, sem passar por este sc
 | macOS | Mac | PJeOffice Pro | Situação |
 | --- | --- | --- | --- |
 | 27.3.1 | Apple | 2.5.16u | Funciona: entrada no PJe com token G&D. |
+| 27.3 | Apple | 2.5.16u | Instala e abre em sistema limpo. Sem teste com token. |
+| 26.6.2 | Apple | 2.5.16u | Instala e abre em sistema limpo. Sem teste com token. |
 
-Ainda não foi testado em Mac com Intel.
+Ainda não foi testado em Mac com Intel nem no macOS 12 a 15.
 
 ## Licença
 
