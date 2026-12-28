@@ -4,6 +4,8 @@ Instala no Mac o PJeOffice Pro, o assinador do CNJ usado para entrar e peticiona
 
 Baixa o programa do [site oficial](https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/index.html), confere, instala e testa se ele responde ao navegador. O PJeOffice Pro não faz parte deste repositório, e este projeto não tem vínculo com o CNJ ou os tribunais.
 
+![Instalação no Terminal, do download ao diagnóstico](instalacao.gif)
+
 ## Antes
 
 Se o seu certificado fica num token, instale primeiro o programa do fabricante. Para o token G&D (StarSign), use o [mac-token-gd](https://github.com/nopelabs/mac-token-gd).
