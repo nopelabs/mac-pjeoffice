@@ -46,8 +46,7 @@ jobs:
           git push origin "$ramo"
           echo "ramo=$ramo" >> "$GITHUB_OUTPUT"
       # O GitHub desliga o agendamento de repositórios parados há 60 dias; isto renova o prazo.
-      - if: github.event_name == 'schedule'
-        run: gh workflow enable vigia.yml
+      - run: gh workflow enable vigia.yml
 
   instalar:
     needs: comparar
