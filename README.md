@@ -61,7 +61,7 @@ Depois de instalado, o PJeOffice Pro se atualiza sozinho, sem passar por este sc
 
 | macOS | Mac | PJeOffice Pro | Situação |
 | --- | --- | --- | --- |
-| 27.3.1 | Apple | 2.5.16u | Instala, abre, encontra o SafeSign e responde ao navegador. Falta testar a entrada no PJe. |
+| 27.3.1 | Apple | 2.5.16u | Funciona: entrada no PJe com token G&D. |
 
 Ainda não foi testado em Mac com Intel.
 
