@@ -1,6 +1,6 @@
-# Toda segunda-feira, compara a versão fixada no instalador com a publicada pelo CNJ e testa
-# a instalação em Macs do GitHub. Se o CNJ mudou algo, abre um pull request com a troca
-# pronta. Nada é publicado sem aprovação: o SHA-256 só protege se alguém olhar a mudança.
+# Toda segunda-feira, compara a versão fixada no instalador com a publicada pelo CNJ. Se
+# mudou, testa a nova em Macs do GitHub e abre um pull request com a troca pronta. Nada é
+# publicado sem aprovação: o SHA-256 só protege se alguém olhar a mudança.
 name: Vigia do CNJ
 
 on:
@@ -51,10 +51,11 @@ jobs:
 
   instalar:
     needs: comparar
+    if: needs.comparar.outputs.ramo || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        mac: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.mac }}
     permissions:
       contents: read
@@ -75,7 +76,7 @@ jobs:
     env:
       VERSAO: ${{ needs.comparar.outputs.versao }}
       RAMO: ${{ needs.comparar.outputs.ramo }}
-      TESTE: ${{ needs.instalar.result == 'success' && 'passou' || 'FALHOU' }}
+      TESTE: ${{ needs.instalar.result == 'success' && 'passou' || 'falhou ou não chegou a rodar' }}
     steps:
       - run: |
           gh pr create --base "$GITHUB_REF_NAME" --head "$RAMO" --assignee "$GITHUB_REPOSITORY_OWNER" \

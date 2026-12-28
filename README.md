@@ -49,6 +49,8 @@ O PJeOffice Pro para Mac não tem assinatura digital, e por isso o macOS costuma
 
 Depois de instalado, o PJeOffice Pro se atualiza sozinho, sem passar por este script.
 
+Toda semana, o [vigia](.github/workflows/vigia.yml) compara a versão do instalador com a do site do CNJ. Se houver diferença, ele propõe a atualização, que só entra depois de revisada.
+
 ## Desinstalar
 
 ```sh
@@ -62,8 +64,10 @@ Depois de instalado, o PJeOffice Pro se atualiza sozinho, sem passar por este sc
 | 27.3.1 | Apple | 2.5.16u | Funciona: entrada no PJe com token G&D. |
 | 27.3 | Apple | 2.5.16u | Instala e abre em sistema limpo. Sem teste com token. |
 | 26.6.2 | Apple | 2.5.16u | Instala e abre em sistema limpo. Sem teste com token. |
+| 26.7.3 | Intel | 2.5.16u | Instala e abre. Sem teste com token. |
+| 15.8.3 | Apple | 2.5.16u | Instala e abre. Sem teste com token. |
 
-Ainda não foi testado em Mac com Intel nem no macOS 12 a 15.
+Ainda não foi testado no macOS 12 a 14.
 
 ## Licença
 
