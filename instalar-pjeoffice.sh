@@ -26,6 +26,8 @@ PORTA=8800                       # onde o navegador procura o PJeOffice
 DESTINO="/Applications"
 APP="$DESTINO/pjeoffice-pro.app"
 AJUSTES="$HOME/.pjeoffice-pro"
+OUTRA_VERSAO="O CNJ pode ter publicado outra versão. Veja se este instalador foi atualizado em
+https://github.com/nopelabs/mac-pjeoffice"
 
 ACAO="instalar"
 ARQUIVO=""
@@ -207,12 +209,13 @@ usuário deste Mac. Feche-o e rode de novo."
         curl -fL -# --proto "=https" --retry 5 --retry-delay 2 --connect-timeout 15 \
             --speed-limit 1000 --speed-time 30 -o "$pacote" "${ORIGEM}_$arq.dmg" ||
             erro "o download falhou. Veja a internet e o espaço no disco e tente de novo.
-Se continuar, procure uma versão mais nova deste instalador."
+$OUTRA_VERSAO"
     fi
     esperado=$SHA_x64
     [ "$arq" = "a64" ] && esperado=$SHA_a64
     [ "$(shasum -a 256 < "$pacote")" = "$esperado  -" ] ||
-        erro "este não é o PJeOffice Pro $VERSAO para o seu Mac, ou foi alterado. Nada foi instalado."
+        erro "este não é o PJeOffice Pro $VERSAO para o seu Mac, ou foi alterado. Nada foi instalado.
+$OUTRA_VERSAO"
     ok "Idêntico ao publicado pelo CNJ (SHA-256)"
 
     MONTADO="$TMP/imagem"

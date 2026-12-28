@@ -1,0 +1,88 @@
+# Toda segunda-feira, compara a versão fixada no instalador com a publicada pelo CNJ e testa
+# a instalação em Macs do GitHub. Se o CNJ mudou algo, abre um pull request com a troca
+# pronta. Nada é publicado sem aprovação: o SHA-256 só protege se alguém olhar a mudança.
+name: Vigia do CNJ
+
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      versao: ${{ steps.comparar.outputs.versao }}
+      ramo: ${{ steps.comparar.outputs.ramo }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: comparar
+        run: |
+          versao=$(.github/atualizar-versao.sh)
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          if git diff --quiet; then
+            echo "Sem novidade: $versao" >> "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
+          # O código no nome do ramo distingue um arquivo trocado sem mudar de versão.
+          ramo="cnj-$versao-$(git hash-object instalar-pjeoffice.sh | cut -c1-8)"
+          if git ls-remote --exit-code origin "refs/heads/$ramo"; then
+            echo "Já existe proposta em $ramo" >> "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
+          git switch -c "$ramo"
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -am "PJeOffice Pro $versao"
+          git push origin "$ramo"
+          echo "ramo=$ramo" >> "$GITHUB_OUTPUT"
+      # O GitHub desliga o agendamento de repositórios parados há 60 dias; isto renova o prazo.
+      - if: github.event_name == 'schedule'
+        run: gh workflow enable vigia.yml
+
+  instalar:
+    needs: comparar
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.mac }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.comparar.outputs.ramo || github.ref }}
+      - run: ./instalar-pjeoffice.sh
+      - run: ./instalar-pjeoffice.sh diagnostico
+
+  propor:
+    needs: [comparar, instalar]
+    if: ${{ !cancelled() && needs.comparar.outputs.ramo }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      VERSAO: ${{ needs.comparar.outputs.versao }}
+      RAMO: ${{ needs.comparar.outputs.ramo }}
+      TESTE: ${{ needs.instalar.result == 'success' && 'passou' || 'FALHOU' }}
+    steps:
+      - run: |
+          gh pr create --base "$GITHUB_REF_NAME" --head "$RAMO" --assignee "$GITHUB_REPOSITORY_OWNER" \
+            --title "PJeOffice Pro $VERSAO" --body "O CNJ publicou um arquivo diferente do que está no instalador.
+
+          Instalação nos Macs do GitHub: **$TESTE** ([detalhes]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)).
+
+          Antes de aprovar:
+          - confira a versão no [site oficial](https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/index.html). Se o número não mudou, mas o SHA-256 sim, desconfie;
+          - rode o instalador deste ramo num Mac e entre no PJe com o token."
